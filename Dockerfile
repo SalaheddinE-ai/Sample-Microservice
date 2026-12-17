@@ -1,22 +1,25 @@
-# Build Stage
-FROM node:18-alpine AS builder
+# Stage 1: Dependencies
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm ci
+RUN npm ci --omit=dev
 
-COPY . .
+# Stage 2: Production
+FROM node:24-alpine AS production
 
-# Runtime Stage
-FROM node:18-alpine
+ENV NODE_ENV=production
+ENV PORT=3000
 
 WORKDIR /app
 
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/src ./src
-COPY --from=builder /app/package.json ./package.json
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node package.json ./
+COPY --chown=node:node src ./src
+
+USER node
 
 EXPOSE 3000
 

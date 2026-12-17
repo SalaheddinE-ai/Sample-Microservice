@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "test": "echo \"No tests\" && exit 0"
+    "test": "node --test"
   },
   "keywords": ["microservice","express","prometheus","metrics"],
   "author": "",

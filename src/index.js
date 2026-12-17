@@ -1,3 +1,4 @@
+
 const express = require('express');
 const promClient = require('prom-client');
 const { version } = require('../package.json');
@@ -15,22 +16,30 @@ const httpRequests = new promClient.Counter({
   registers: [register],
 });
 
-// Middleware to count requests with method, route and status
+// Middleware to count HTTP requests
 app.use((req, res, next) => {
   const originalEnd = res.end;
+
   res.end = function chunkedEnd(...args) {
     try {
-      const route = (req.route && req.route.path) || req.path || 'unknown';
-      httpRequests.labels(req.method, route, String(res.statusCode)).inc();
+      const route =
+        (req.route && req.route.path) || req.path || 'unknown';
+
+      httpRequests
+        .labels(req.method, route, String(res.statusCode))
+        .inc();
     } catch (e) {
-      // don't let metrics collection break responses
+      // Metrics must not break HTTP responses
     }
+
     res.end = originalEnd;
     return res.end.apply(this, args);
   };
+
   next();
 });
 
+// Root endpoint
 app.get('/', (req, res) => {
   res.json({
     application: 'sample-microservice',
@@ -39,10 +48,12 @@ app.get('/', (req, res) => {
   });
 });
 
+// Health endpoint
 app.get('/health', (req, res) => {
   res.json({ status: 'healthy' });
 });
 
+// Prometheus metrics endpoint
 app.get('/metrics', async (req, res) => {
   try {
     res.set('Content-Type', register.contentType);
@@ -53,10 +64,13 @@ app.get('/metrics', async (req, res) => {
   }
 });
 
+// Start server only when executed directly
 const port = process.env.PORT || 3000;
-app.listen(port, '0.0.0.0', () => {
-  // eslint-disable-next-line no-console
-  console.log(`sample-microservice listening on port ${port}`);
-});
+
+if (require.main === module) {
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`sample-microservice listening on port ${port}`);
+  });
+}
 
 module.exports = app;
