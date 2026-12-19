@@ -96,6 +96,17 @@ docker pull ghcr.io/salaheddine-ai/sample-microservice:latest
 
 Node.js · Express · prom-client · Docker · GitHub Actions · GitHub Container Registry · Trivy · Kubernetes · ArgoCD
 
+## What I built
+
+Compared with the original project this repo started from:
+
+- Wrote the endpoint test suite (`tests/app.test.js`) and made the app importable for testing.
+- Hardened the Dockerfile: Node 18 → 24 Alpine, production-only dependencies (`--omit=dev`), `NODE_ENV=production`, non-root `node` user.
+- Migrated image publishing from Docker Hub to **GHCR** using `GITHUB_TOKEN`.
+- Made the Trivy image scan target the exact published **digest** rather than a tag.
+- Built the job that pins the new digest in `Gitops-Platform-Config` and opens a pull request automatically.
+- Patched a vulnerable transitive dependency (`qs`) through npm `overrides`.
+
 ## Author
 
 **Salaheddine ES-AISSI ELISMAILI** – Engineering student, ENSA El Jadida
