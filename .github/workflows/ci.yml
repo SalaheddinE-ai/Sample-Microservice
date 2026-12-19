@@ -45,20 +45,18 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-test-scan
 
-    # Publish only from pushes to main, never from pull requests.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     permissions:
       contents: read
       packages: write
 
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
-
-      - name: Define Image Name
-        run: |
-          echo "IMAGE=ghcr.io/salaheddine-ai/sample-microservice" >> "$GITHUB_ENV"
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -70,12 +68,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build Docker Image
+      - name: Build and Push Docker Image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          load: true
-          push: false
+          push: true
           tags: |
             ghcr.io/salaheddine-ai/sample-microservice:sha-${{ github.sha }}
             ghcr.io/salaheddine-ai/sample-microservice:latest
@@ -84,13 +82,90 @@ jobs:
         uses: aquasecurity/trivy-action@v0.19.0
         with:
           scan-type: image
-          image-ref: ghcr.io/salaheddine-ai/sample-microservice:sha-${{ github.sha }}
+          image-ref: ghcr.io/salaheddine-ai/sample-microservice@${{ steps.build.outputs.digest }}
           format: table
           exit-code: 0
           ignore-unfixed: true
           severity: CRITICAL,HIGH
 
-      - name: Push Image to GHCR
+  update-gitops:
+    name: Create GitOps Pull Request
+    runs-on: ubuntu-latest
+    needs: docker-build-scan-push
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout GitOps Repository
+        uses: actions/checkout@v4
+        with:
+          repository: SalaheddinE-ai/Gitops-Platform-Config
+          ref: main
+          token: ${{ secrets.GITOPS_TOKEN }}
+          path: gitops
+
+      - name: Update GHCR Image Digest
+        env:
+          IMAGE_DIGEST: ${{ needs.docker-build-scan-push.outputs.digest }}
         run: |
-          docker push "$IMAGE:sha-$GITHUB_SHA"
-          docker push "$IMAGE:latest"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          digest = os.environ["IMAGE_DIGEST"]
+
+          if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+              raise SystemExit(f"Invalid image digest: {digest}")
+
+          deployment = Path("gitops/base/deployment.yaml")
+          content = deployment.read_text()
+
+          pattern = (
+              r"(?m)^(\s*image:\s*)"
+              r"ghcr\.io/salaheddine-ai/sample-microservice"
+              r"(?:@[^\s]+|:[^\s]+)?\s*$"
+          )
+
+          replacement = (
+              r"\g<1>ghcr.io/salaheddine-ai/sample-microservice@"
+              + digest
+          )
+
+          updated, count = re.subn(pattern, replacement, content)
+
+          if count != 1:
+              raise SystemExit(
+                  f"Expected exactly 1 image reference, found {count}"
+              )
+
+          deployment.write_text(updated)
+          print(f"Updated deployment image to {replacement}")
+          PY
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITOPS_TOKEN }}
+          path: gitops
+          branch: automation/update-sample-microservice-image
+          delete-branch: true
+          commit-message: "ci(gitops): update sample-microservice image digest"
+          title: "ci(gitops): update sample-microservice image"
+          body: |
+            ## Automated GitOps Image Update
+
+            A new Docker image has been built and published to GHCR.
+
+            - Source repository: `${{ github.repository }}`
+            - Source commit: `${{ github.sha }}`
+            - Image: `ghcr.io/salaheddine-ai/sample-microservice`
+            - Digest: `${{ needs.docker-build-scan-push.outputs.digest }}`
+
+            This PR updates the image digest in `base/deployment.yaml`.
+
+            Please review and merge to allow ArgoCD to reconcile the change.
+          add-paths: base/deployment.yaml
