@@ -47,6 +47,32 @@ GET /
 - SLOs, alerts and dashboards are defined in the
   [GitOps repository](https://github.com/SalaheddinE-ai/Gitops-Platform-Config/blob/main/docs/slo.md).
 
+## Supply chain security
+
+Every image published from `main` is:
+
+1. **Described:** a CycloneDX SBOM is generated with Syft (also on pull
+   requests, as a build artifact).
+2. **Signed:** Cosign keyless signing with the workflow's GitHub OIDC identity.
+   No signing key exists, so none can leak; the signature is logged in the public
+   Rekor transparency log.
+3. **Attested:** the SBOM is attached to the digest as a signed attestation.
+
+Kyverno in the cluster only admits this image when the signature and the SBOM
+attestation come from `.github/workflows/ci.yml` on `main` of this repository.
+
+Verify by hand:
+
+```bash
+IMAGE=ghcr.io/salaheddine-ai/sample-microservice@sha256:<digest>
+ID=https://github.com/SalaheddinE-ai/sample-microservice/.github/workflows/ci.yml@refs/heads/main
+cosign verify "$IMAGE" --certificate-identity "$ID" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation "$IMAGE" --type cyclonedx --certificate-identity "$ID" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  | jq -r .payload | base64 -d | jq '.predicate.components | length'
+```
+
 ## Delivery pipeline
 
 ```mermaid

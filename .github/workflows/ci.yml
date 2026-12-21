@@ -91,6 +91,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # OIDC token for keyless Cosign signing: the signature is bound to this
+      # workflow's identity, there is no signing key to store or leak.
+      id-token: write
 
     outputs:
       digest: ${{ steps.push.outputs.digest }}
@@ -136,6 +139,16 @@ jobs:
           severity: CRITICAL
           skip-setup-trivy: true
 
+      # SBOM of the scanned image, kept as a build artifact for every run
+      # (pull requests included) so dependency changes can be reviewed.
+      - name: Generate SBOM (CycloneDX)
+        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        with:
+          image: sample-microservice:ci-${{ github.sha }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          artifact-name: sbom-${{ github.sha }}.cdx.json
+
       # 2. Publish only from main, after the gate, reusing the build cache.
       - name: Login to GitHub Container Registry
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -156,6 +169,40 @@ jobs:
             ${{ env.IMAGE }}:sha-${{ github.sha }}
             ${{ env.IMAGE }}:latest
           cache-from: type=gha
+
+      # 3. Sign the pushed digest and attach the SBOM as a signed attestation.
+      #    Kyverno verifies both in the cluster before a pod can start.
+      - name: Install Cosign
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign image (keyless)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Attest SBOM
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign attest --yes --type cyclonedx \
+            --predicate sbom.cdx.json "${IMAGE}@${DIGEST}"
+
+      - name: Verify signature and attestation
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/ci.yml@${{ github.ref }}
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity "${IDENTITY}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          cosign verify-attestation "${IMAGE}@${DIGEST}" --type cyclonedx \
+            --certificate-identity "${IDENTITY}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "Signature and SBOM attestation verified for ${IMAGE}@${DIGEST}"
 
   update-gitops:
     name: Create GitOps Pull Request
@@ -228,7 +275,8 @@ jobs:
             ## Automated GitOps Image Update
 
             A new Docker image passed the tests, the secret scan and the
-            Trivy CRITICAL gate, and was published to GHCR.
+            Trivy CRITICAL gate, was published to GHCR, signed with Cosign
+            (keyless) and given a signed CycloneDX SBOM attestation.
 
             - Source repository: `${{ github.repository }}`
             - Source commit: `${{ github.sha }}`
