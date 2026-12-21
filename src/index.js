@@ -1,7 +1,8 @@
-
+const crypto = require('node:crypto');
 const express = require('express');
 const promClient = require('prom-client');
 const { version } = require('../package.json');
+const log = require('./logger');
 
 const app = express();
 
@@ -16,27 +17,73 @@ const httpRequests = new promClient.Counter({
   registers: [register],
 });
 
-// Middleware to count HTTP requests
+// Latency SLI: share of requests served in <= 300 ms (bucket le="0.3").
+const httpDuration = new promClient.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'HTTP request duration in seconds',
+  labelNames: ['method', 'route', 'status'],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2.5, 5],
+  registers: [register],
+});
+
+// Probes and scrapes are not user traffic: no access log for them.
+const QUIET_PATHS = new Set(['/health', '/metrics']);
+
+// Fault injection, for the alerting demo only. Enabled with FAULT_INJECTION=true
+// (dev overlay); otherwise the /simulate endpoints do not exist.
+const faultInjectionEnabled = process.env.FAULT_INJECTION === 'true';
+const faults = { errorRate: 0, latencyMs: 0, until: 0 };
+
+function faultsActive() {
+  return Date.now() < faults.until;
+}
+
+// Request id, metrics and access log
 app.use((req, res, next) => {
-  const originalEnd = res.end;
+  const start = process.hrtime.bigint();
+  const requestId = req.get('x-request-id') || crypto.randomUUID();
+  res.set('x-request-id', requestId);
 
-  res.end = function chunkedEnd(...args) {
+  res.on('finish', () => {
     try {
-      const route =
-        (req.route && req.route.path) || req.path || 'unknown';
+      // Matched route template only: raw paths would create one series per URL.
+      const route = (req.route && req.route.path) || 'unmatched';
+      const status = String(res.statusCode);
+      const seconds = Number(process.hrtime.bigint() - start) / 1e9;
 
-      httpRequests
-        .labels(req.method, route, String(res.statusCode))
-        .inc();
+      httpRequests.labels(req.method, route, status).inc();
+      httpDuration.labels(req.method, route, status).observe(seconds);
+
+      if (!QUIET_PATHS.has(req.path)) {
+        const fields = {
+          requestId,
+          method: req.method,
+          route,
+          status: res.statusCode,
+          durationMs: Math.round(seconds * 1000),
+        };
+        if (res.statusCode >= 500) log.error(fields, 'request failed');
+        else log.info(fields, 'request completed');
+      }
     } catch (e) {
-      // Metrics must not break HTTP responses
+      // Metrics and logs must not break HTTP responses
     }
-
-    res.end = originalEnd;
-    return res.end.apply(this, args);
-  };
+  });
 
   next();
+});
+
+// Injected faults apply to user traffic only
+app.use((req, res, next) => {
+  if (!faultsActive() || QUIET_PATHS.has(req.path) || req.path.startsWith('/simulate')) {
+    return next();
+  }
+  const delay = faults.latencyMs;
+  const fail = Math.random() < faults.errorRate;
+  const respond = () => (fail
+    ? res.status(500).json({ error: 'injected failure' })
+    : next());
+  return delay > 0 ? setTimeout(respond, delay) : respond();
 });
 
 // Root endpoint
@@ -52,6 +99,30 @@ app.get('/', (req, res) => {
 app.get('/health', (req, res) => {
   res.json({ status: 'healthy' });
 });
+
+if (faultInjectionEnabled) {
+  const minutesFrom = (q) => Math.min(Math.max(Number(q.minutes) || 10, 1), 60);
+
+  app.get('/simulate/error', (req, res) => {
+    faults.errorRate = Math.min(Math.max(Number(req.query.rate) || 0.5, 0), 1);
+    faults.until = Date.now() + minutesFrom(req.query) * 60_000;
+    log.warn({ errorRate: faults.errorRate, until: new Date(faults.until).toISOString() }, 'fault injection: errors');
+    res.json({ errorRate: faults.errorRate, until: new Date(faults.until).toISOString() });
+  });
+
+  app.get('/simulate/latency', (req, res) => {
+    faults.latencyMs = Math.min(Math.max(Number(req.query.ms) || 500, 0), 5000);
+    faults.until = Date.now() + minutesFrom(req.query) * 60_000;
+    log.warn({ latencyMs: faults.latencyMs, until: new Date(faults.until).toISOString() }, 'fault injection: latency');
+    res.json({ latencyMs: faults.latencyMs, until: new Date(faults.until).toISOString() });
+  });
+
+  app.get('/simulate/reset', (req, res) => {
+    Object.assign(faults, { errorRate: 0, latencyMs: 0, until: 0 });
+    log.warn({}, 'fault injection: reset');
+    res.json({ reset: true });
+  });
+}
 
 // Prometheus metrics endpoint
 app.get('/metrics', async (req, res) => {
@@ -69,8 +140,9 @@ const port = process.env.PORT || 3000;
 
 if (require.main === module) {
   app.listen(port, '0.0.0.0', () => {
-    console.log(`sample-microservice listening on port ${port}`);
+    log.info({ port, faultInjection: faultInjectionEnabled }, 'sample-microservice listening');
   });
 }
 
 module.exports = app;
+module.exports.faults = faults;
