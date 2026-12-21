@@ -65,7 +65,7 @@ Verify by hand:
 
 ```bash
 IMAGE=ghcr.io/salaheddine-ai/sample-microservice@sha256:<digest>
-ID=https://github.com/SalaheddinE-ai/sample-microservice/.github/workflows/ci.yml@refs/heads/main
+ID=https://github.com/SalaheddinE-ai/Sample-Microservice/.github/workflows/ci.yml@refs/heads/main
 cosign verify "$IMAGE" --certificate-identity "$ID" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 cosign verify-attestation "$IMAGE" --type cyclonedx --certificate-identity "$ID" \
