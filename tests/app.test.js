@@ -1,6 +1,7 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+process.env.LOG_LEVEL = 'silent';
 const app = require('../src/index');
 
 let server;
@@ -57,4 +58,34 @@ test('GET /metrics should expose Prometheus metrics', async () => {
   );
   assert.match(body, /http_requests_total/);
   assert.match(body, /process_cpu_seconds_total/);
+});
+
+test('GET /metrics should expose the latency histogram with the 300 ms bucket', async () => {
+  await fetch(`${baseUrl}/`);
+  const body = await (await fetch(`${baseUrl}/metrics`)).text();
+
+  assert.match(body, /http_request_duration_seconds_bucket\{le="0.3",method="GET",route="\/",status="200"\}/);
+  assert.match(body, /http_request_duration_seconds_count/);
+});
+
+test('unknown paths are counted under a single "unmatched" route', async () => {
+  await fetch(`${baseUrl}/does-not-exist-1`);
+  await fetch(`${baseUrl}/does-not-exist-2`);
+  const body = await (await fetch(`${baseUrl}/metrics`)).text();
+
+  assert.match(body, /http_requests_total\{method="GET",route="unmatched",status="404"\} 2/);
+  assert.doesNotMatch(body, /does-not-exist/);
+});
+
+test('every response carries a request id, and a given one is kept', async () => {
+  const generated = await fetch(`${baseUrl}/`);
+  assert.match(generated.headers.get('x-request-id'), /^[0-9a-f-]{36}$/);
+
+  const kept = await fetch(`${baseUrl}/`, { headers: { 'x-request-id': 'abc-123' } });
+  assert.equal(kept.headers.get('x-request-id'), 'abc-123');
+});
+
+test('fault injection endpoints do not exist unless enabled', async () => {
+  const response = await fetch(`${baseUrl}/simulate/error`);
+  assert.equal(response.status, 404);
 });

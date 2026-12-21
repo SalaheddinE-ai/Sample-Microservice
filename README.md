@@ -25,12 +25,27 @@ The application layer of my **Production-Grade GitOps Platform**: a small, state
 |---|---|---|
 | `GET` | `/` | Application name, version and status |
 | `GET` | `/health` | Health check used by Kubernetes startup, readiness and liveness probes |
-| `GET` | `/metrics` | Prometheus metrics: Node.js runtime metrics + `http_requests_total{method,route,status}` |
+| `GET` | `/metrics` | Prometheus metrics: Node.js runtime metrics, `http_requests_total` and the `http_request_duration_seconds` histogram (`{method,route,status}`) |
+| `GET` | `/simulate/error?rate=0.5&minutes=10` | **Only with `FAULT_INJECTION=true` (dev).** Makes a share of user requests fail with 500, for the alerting demo |
+| `GET` | `/simulate/latency?ms=500&minutes=10` | **Only with `FAULT_INJECTION=true`.** Adds latency to user requests |
+| `GET` | `/simulate/reset` | **Only with `FAULT_INJECTION=true`.** Stops injected faults |
 
 ```json
 GET /
 { "application": "sample-microservice", "version": "1.0.0", "status": "running" }
 ```
+
+## Observability
+
+- **Metrics:** `http_requests_total` feeds the availability SLI, the
+  `http_request_duration_seconds` histogram (bucket `le="0.3"`) the latency SLI.
+  Unknown paths are counted as `route="unmatched"` so a scan cannot create one
+  time series per URL.
+- **Logs:** one JSON object per line on stdout, with pino-style numeric levels
+  (30 info, 40 warn, 50 error) and a `requestId` that is also returned in the
+  `x-request-id` header. Probes and scrapes are not logged.
+- SLOs, alerts and dashboards are defined in the
+  [GitOps repository](https://github.com/SalaheddinE-ai/Gitops-Platform-Config/blob/main/docs/slo.md).
 
 ## Delivery pipeline
 
@@ -85,8 +100,10 @@ docker pull ghcr.io/salaheddine-ai/sample-microservice:latest
 
 ```
 .
-├── src/index.js              # Express app, routes, Prometheus instrumentation
-├── tests/app.test.js         # Endpoint tests (node:test + fetch)
+├── src/index.js              # Express app, routes, metrics, fault injection
+├── src/logger.js             # JSON logger (stdout)
+├── tests/app.test.js         # Endpoint and metrics tests (node:test + fetch)
+├── tests/fault-injection.test.js
 ├── Dockerfile                # Multi-stage, non-root production image
 ├── .github/workflows/ci.yml  # Test → build/scan/push → GitOps PR
 └── docs/architecture.md      # Service architecture notes
