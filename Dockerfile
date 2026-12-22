@@ -18,8 +18,12 @@ RUN apk upgrade --no-cache \
               /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
               /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 
+# Commit shown on /dashboard (passed by the CI)
+ARG GIT_SHA=local
+
 ENV NODE_ENV=production
 ENV PORT=3000
+ENV GIT_SHA=${GIT_SHA}
 
 WORKDIR /app
 

@@ -1,4 +1,7 @@
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const express = require('express');
 const promClient = require('prom-client');
 const { version } = require('../package.json');
@@ -26,8 +29,24 @@ const httpDuration = new promClient.Histogram({
   registers: [register],
 });
 
-// Probes and scrapes are not user traffic: no access log for them.
-const QUIET_PATHS = new Set(['/health', '/metrics']);
+// Probes, scrapes and dashboard polling are not user traffic: no access log,
+// no injected faults and no dashboard counters for them.
+const QUIET_PATHS = new Set(['/health', '/metrics', '/dashboard/data']);
+
+// Identity shown on the dashboard. The pod name is the container hostname;
+// the namespace (dev, staging, prod) comes from the Downward API.
+const instance = {
+  version: version || '1.0.0',
+  commit: (process.env.GIT_SHA || 'local').slice(0, 7),
+  environment: process.env.POD_NAMESPACE || 'local',
+  pod: os.hostname(),
+  startedAt: new Date().toISOString(),
+};
+
+// In-process counters for the dashboard (this pod only; Prometheus has the
+// cluster-wide view).
+const stats = { requests: 0, errors: 0, totalMs: 0 };
+const dashboardHtml = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
 
 // Fault injection, for the alerting demo only. Enabled with FAULT_INJECTION=true
 // (dev overlay); otherwise the /simulate endpoints do not exist.
@@ -55,6 +74,9 @@ app.use((req, res, next) => {
       httpDuration.labels(req.method, route, status).observe(seconds);
 
       if (!QUIET_PATHS.has(req.path)) {
+        stats.requests += 1;
+        stats.totalMs += seconds * 1000;
+        if (res.statusCode >= 500) stats.errors += 1;
         const fields = {
           requestId,
           method: req.method,
@@ -75,7 +97,8 @@ app.use((req, res, next) => {
 
 // Injected faults apply to user traffic only
 app.use((req, res, next) => {
-  if (!faultsActive() || QUIET_PATHS.has(req.path) || req.path.startsWith('/simulate')) {
+  if (!faultsActive() || QUIET_PATHS.has(req.path)
+    || req.path.startsWith('/simulate') || req.path.startsWith('/dashboard')) {
     return next();
   }
   const delay = faults.latencyMs;
@@ -92,6 +115,29 @@ app.get('/', (req, res) => {
     application: 'sample-microservice',
     version: version || '1.0.0',
     status: 'running',
+  });
+});
+
+// Visual dashboard: version, environment, pod, live counters
+app.get('/dashboard', (req, res) => {
+  res.type('html').send(dashboardHtml);
+});
+
+app.get('/dashboard/data', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    ...instance,
+    uptimeSeconds: Math.round(process.uptime()),
+    faultInjection: faultInjectionEnabled,
+    faults: faultsActive()
+      ? { errorRate: faults.errorRate, latencyMs: faults.latencyMs, until: new Date(faults.until).toISOString() }
+      : null,
+    stats: {
+      requests: stats.requests,
+      errors: stats.errors,
+      errorRatePercent: stats.requests ? Math.round((stats.errors / stats.requests) * 1000) / 10 : 0,
+      avgLatencyMs: stats.requests ? Math.round(stats.totalMs / stats.requests) : 0,
+    },
   });
 });
 
@@ -146,3 +192,4 @@ if (require.main === module) {
 
 module.exports = app;
 module.exports.faults = faults;
+module.exports.stats = stats;
