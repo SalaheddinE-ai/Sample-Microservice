@@ -163,6 +163,7 @@ This project started from the open-source work of [Philip Oludolamu (Holuphilix)
 
 `GET /dashboard` serves a live operations page for this pod, refreshed every 2 s from `GET /dashboard/data`:
 
+- light and dark themes (toggle in the header, remembered per browser; follows the system setting by default) and a smiling snail logo;
 - identity: environment (`POD_NAMESPACE`), version, commit (`GIT_SHA`, set by the CI), pod and node (`NODE_NAME`), with a health badge;
 - KPIs: throughput, availability, p50/p95/p99 latency and error-budget burn rate, each with a sparkline;
 - a 2-minute chart (traffic, 5xx errors, p95 latency against the 300 ms SLO) with hover details;
