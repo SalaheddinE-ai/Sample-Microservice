@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sample-microservice · dashboard</title>
+<style>
+  :root { --bg:#0b1f3a; --panel:#12355b; --line:#1d4a78; --text:#eef4f7; --muted:#9fb3c8; --teal:#0fa3b1; --ok:#3ccf91; --bad:#ff6b6b; --warn:#ffc857; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 48px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:24px; }
+  h1 { font-size: 24px; margin:0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 12px; font-weight:600; }
+  .env { padding:6px 14px; border-radius:999px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; font-size:13px; }
+  .env.dev { background:#2a6f97; } .env.staging { background:#b7791f; } .env.prod { background:#2e7d32; } .env.local { background:#555; }
+  .grid { display:grid; gap:16px; }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .label { color:var(--muted); font-size:13px; }
+  .value { font-size:22px; font-weight:700; margin-top:4px; word-break: break-all; }
+  .big { font-size:40px; font-weight:800; margin-top:4px; font-variant-numeric: tabular-nums; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  section { margin-top:28px; }
+  button { font: inherit; font-weight:600; border:0; border-radius:10px; padding:10px 16px; cursor:pointer; color:#fff; background:var(--teal); }
+  button.danger { background:#c62828; } button.ghost { background:transparent; border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .pods { list-style:none; padding:0; margin:0; }
+  .pods li { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); font-family: ui-monospace, monospace; font-size:13px; }
+  .pods li.current { color:var(--teal); font-weight:700; }
+  #fault-state { margin-top:12px; font-size:14px; }
+  footer { margin-top:32px; color:var(--muted); font-size:12px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>sample-microservice</h1>
+    <span id="env" class="env local">…</span>
+  </header>
+
+  <div class="grid g3">
+    <div class="card"><div class="label">Version</div><div class="value" id="version">…</div></div>
+    <div class="card"><div class="label">Commit</div><div class="value" id="commit">…</div></div>
+    <div class="card"><div class="label">Pod qui répond</div><div class="value" id="pod">…</div></div>
+  </div>
+
+  <section>
+    <h2>Trafic servi par ce pod</h2>
+    <div class="grid g3">
+      <div class="card"><div class="label">Requêtes</div><div class="big" id="requests">0</div></div>
+      <div class="card"><div class="label">Taux d'erreur</div><div class="big" id="errors">0 %</div></div>
+      <div class="card"><div class="label">Latence moyenne</div><div class="big" id="latency">0 ms</div></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button id="traffic">Démarrer le trafic (5 req/s)</button>
+      <span class="label" id="traffic-state">Trafic arrêté</span>
+    </div>
+  </section>
+
+  <section id="faults" class="hidden">
+    <h2>Injection de pannes (dev uniquement)</h2>
+    <div class="card">
+      <div class="row">
+        <button class="danger" data-fault="/simulate/error?rate=0.5&amp;minutes=10">50 % d'erreurs · 10 min</button>
+        <button class="danger" data-fault="/simulate/latency?ms=800&amp;minutes=10">+800 ms · 10 min</button>
+        <button class="ghost" data-fault="/simulate/reset">Réinitialiser</button>
+      </div>
+      <div id="fault-state" class="label">Aucune panne active</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Pods vus depuis l'ouverture de la page</h2>
+    <div class="card"><ul class="pods" id="pods"></ul></div>
+  </section>
+
+  <footer>Mise à jour toutes les 2 s · <span id="uptime"></span> · <a href="/metrics" style="color:var(--teal)">/metrics</a></footer>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const seen = new Map();
+  let trafficTimer = null;
+  let sent = 0;
+
+  function render(d) {
+    const env = $('env');
+    env.textContent = d.environment;
+    env.className = 'env ' + (['dev', 'staging', 'prod'].includes(d.environment) ? d.environment : 'local');
+    $('version').textContent = d.version;
+    $('commit').textContent = d.commit;
+    $('pod').textContent = d.pod;
+    $('requests').textContent = d.stats.requests;
+    const err = $('errors');
+    err.textContent = d.stats.errorRatePercent + ' %';
+    err.className = 'big ' + (d.stats.errorRatePercent >= 5 ? 'bad' : d.stats.errorRatePercent > 0 ? 'warn' : 'ok');
+    const lat = $('latency');
+    lat.textContent = d.stats.avgLatencyMs + ' ms';
+    lat.className = 'big ' + (d.stats.avgLatencyMs > 300 ? 'bad' : 'ok');
+    $('uptime').textContent = 'pod démarré il y a ' + Math.floor(d.uptimeSeconds / 60) + ' min';
+
+    $('faults').classList.toggle('hidden', !d.faultInjection);
+    const fs = $('fault-state');
+    if (d.faults) {
+      const parts = [];
+      if (d.faults.errorRate) parts.push(Math.round(d.faults.errorRate * 100) + ' % d\'erreurs');
+      if (d.faults.latencyMs) parts.push('+' + d.faults.latencyMs + ' ms');
+      fs.textContent = 'Panne active : ' + parts.join(' et ') + ' jusqu\'à ' + new Date(d.faults.until).toLocaleTimeString();
+      fs.className = 'bad';
+    } else {
+      fs.textContent = 'Aucune panne active';
+      fs.className = 'label';
+    }
+
+    seen.set(d.pod, (seen.get(d.pod) || 0) + 1);
+    const list = $('pods');
+    list.replaceChildren(...[...seen].map(([name, n]) => {
+      const li = document.createElement('li');
+      if (name === d.pod) li.className = 'current';
+      const a = document.createElement('span'); a.textContent = name;
+      const b = document.createElement('span'); b.textContent = n + ' réponses';
+      li.append(a, b);
+      return li;
+    }));
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch('/dashboard/data', { cache: 'no-store' });
+      render(await r.json());
+    } catch (e) { /* pod restarting: retry on next tick */ }
+  }
+
+  $('traffic').addEventListener('click', () => {
+    if (trafficTimer) {
+      clearInterval(trafficTimer); trafficTimer = null;
+      $('traffic').textContent = 'Démarrer le trafic (5 req/s)';
+      $('traffic-state').textContent = 'Trafic arrêté';
+      return;
+    }
+    trafficTimer = setInterval(() => {
+      fetch('/', { cache: 'no-store' }).catch(() => {});
+      sent += 1;
+      $('traffic-state').textContent = sent + ' requêtes envoyées';
+    }, 200);
+    $('traffic').textContent = 'Arrêter le trafic';
+  });
+
+  document.querySelectorAll('[data-fault]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await fetch(b.dataset.fault, { cache: 'no-store' }); } finally { b.disabled = false; refresh(); }
+  }));
+
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

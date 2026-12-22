@@ -158,3 +158,20 @@ Compared with the original project this repo started from:
 ## Acknowledgements
 
 This project started from the open-source work of [Philip Oludolamu (Holuphilix)](https://github.com/Holuphilix/Sample-Microservice) and was extended with GHCR publishing, digest pinning and automated GitOps pull requests.
+
+## Dashboard
+
+`GET /dashboard` serves a live page for demos (refreshed every 2 s from `GET /dashboard/data`):
+
+- version, commit (`GIT_SHA`, set by the CI at build time) and environment (`POD_NAMESPACE`, set by the Kubernetes Downward API);
+- the pod that answered, and every pod seen since the page was opened;
+- requests, error rate and average latency served by this pod (Prometheus keeps the cluster-wide view);
+- a traffic generator (5 requests/s while the page is open);
+- in dev only (`FAULT_INJECTION=true`), buttons for `/simulate/error`, `/simulate/latency` and `/simulate/reset`.
+
+Dashboard polling is excluded from the access log, the dashboard counters and fault injection.
+
+```bash
+kubectl -n dev port-forward svc/sample-microservice 3001:80
+# http://localhost:3001/dashboard
+```
