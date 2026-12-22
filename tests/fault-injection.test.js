@@ -60,5 +60,5 @@ test('injected errors are labelled as 5xx in the metrics', async () => {
   await fetch(`${baseUrl}/`);
   const body = await (await fetch(`${baseUrl}/metrics`)).text();
 
-  assert.match(body, /http_requests_total\{method="GET",route="unmatched",status="500"\} \d+/);
+  assert.match(body, /http_requests_total\{method="GET",route="\/",status="500"\} \d+/);
 });

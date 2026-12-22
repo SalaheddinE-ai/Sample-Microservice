@@ -161,15 +161,17 @@ This project started from the open-source work of [Philip Oludolamu (Holuphilix)
 
 ## Dashboard
 
-`GET /dashboard` serves a live page for demos (refreshed every 2 s from `GET /dashboard/data`):
+`GET /dashboard` serves a live operations page for this pod, refreshed every 2 s from `GET /dashboard/data`:
 
-- version, commit (`GIT_SHA`, set by the CI at build time) and environment (`POD_NAMESPACE`, set by the Kubernetes Downward API);
-- the pod that answered, and every pod seen since the page was opened;
-- requests, error rate and average latency served by this pod (Prometheus keeps the cluster-wide view);
-- a traffic generator (5 requests/s while the page is open);
-- in dev only (`FAULT_INJECTION=true`), buttons for `/simulate/error`, `/simulate/latency` and `/simulate/reset`.
+- identity: environment (`POD_NAMESPACE`), version, commit (`GIT_SHA`, set by the CI), pod and node (`NODE_NAME`), with a health badge;
+- KPIs: throughput, availability, p50/p95/p99 latency and error-budget burn rate, each with a sparkline;
+- a 2-minute chart (traffic, 5xx errors, p95 latency against the 300 ms SLO) with hover details;
+- SLO gauges over 5 minutes (availability 99.5 %, latency 95 % ≤ 300 ms) and error budget consumed;
+- the 30 most recent requests (status, duration, request id) and per-route statistics;
+- Node.js process health: CPU, memory, heap, event-loop lag, uptime;
+- a traffic generator (1–20 requests/s) and, in dev only (`FAULT_INJECTION=true`), error and latency injection with adjustable rate, delay and duration.
 
-Dashboard polling is excluded from the access log, the dashboard counters and fault injection.
+The figures cover this pod over the last 10 minutes; Prometheus and Grafana keep the cluster-wide, long-term view. Dashboard polling is excluded from metrics, logs, counters and fault injection.
 
 ```bash
 kubectl -n dev port-forward svc/sample-microservice 3001:80

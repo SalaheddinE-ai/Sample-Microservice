@@ -1,6 +1,5 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const promClient = require('prom-client');
@@ -33,19 +32,7 @@ const httpDuration = new promClient.Histogram({
 // no injected faults and no dashboard counters for them.
 const QUIET_PATHS = new Set(['/health', '/metrics', '/dashboard/data']);
 
-// Identity shown on the dashboard. The pod name is the container hostname;
-// the namespace (dev, staging, prod) comes from the Downward API.
-const instance = {
-  version: version || '1.0.0',
-  commit: (process.env.GIT_SHA || 'local').slice(0, 7),
-  environment: process.env.POD_NAMESPACE || 'local',
-  pod: os.hostname(),
-  startedAt: new Date().toISOString(),
-};
-
-// In-process counters for the dashboard (this pod only; Prometheus has the
-// cluster-wide view).
-const stats = { requests: 0, errors: 0, totalMs: 0 };
+const dashboard = require('./dashboard');
 const dashboardHtml = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
 
 // Fault injection, for the alerting demo only. Enabled with FAULT_INJECTION=true
@@ -66,7 +53,10 @@ app.use((req, res, next) => {
   res.on('finish', () => {
     try {
       // Matched route template only: raw paths would create one series per URL.
-      const route = (req.route && req.route.path) || 'unmatched';
+      // Injected failures answer before routing: label them with the route
+      // they hit when it is a known one, so the dashboard and Prometheus agree.
+      const route = (req.route && req.route.path) || res.locals.injectedRoute || 'unmatched';
+      if (req.path === '/dashboard/data') return; // dashboard polling: not user traffic
       const status = String(res.statusCode);
       const seconds = Number(process.hrtime.bigint() - start) / 1e9;
 
@@ -74,9 +64,6 @@ app.use((req, res, next) => {
       httpDuration.labels(req.method, route, status).observe(seconds);
 
       if (!QUIET_PATHS.has(req.path)) {
-        stats.requests += 1;
-        stats.totalMs += seconds * 1000;
-        if (res.statusCode >= 500) stats.errors += 1;
         const fields = {
           requestId,
           method: req.method,
@@ -84,6 +71,7 @@ app.use((req, res, next) => {
           status: res.statusCode,
           durationMs: Math.round(seconds * 1000),
         };
+        dashboard.record(fields);
         if (res.statusCode >= 500) log.error(fields, 'request failed');
         else log.info(fields, 'request completed');
       }
@@ -95,12 +83,19 @@ app.use((req, res, next) => {
   next();
 });
 
+let routeSet;
+function knownRoutes() {
+  routeSet = routeSet || new Set(app._router.stack.filter((l) => l.route).map((l) => l.route.path));
+  return routeSet;
+}
+
 // Injected faults apply to user traffic only
 app.use((req, res, next) => {
   if (!faultsActive() || QUIET_PATHS.has(req.path)
     || req.path.startsWith('/simulate') || req.path.startsWith('/dashboard')) {
     return next();
   }
+  if (knownRoutes().has(req.path)) res.locals.injectedRoute = req.path;
   const delay = faults.latencyMs;
   const fail = Math.random() < faults.errorRate;
   const respond = () => (fail
@@ -118,27 +113,19 @@ app.get('/', (req, res) => {
   });
 });
 
-// Visual dashboard: version, environment, pod, live counters
+// Live dashboard (see src/dashboard.js)
 app.get('/dashboard', (req, res) => {
   res.type('html').send(dashboardHtml);
 });
 
 app.get('/dashboard/data', (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({
-    ...instance,
-    uptimeSeconds: Math.round(process.uptime()),
+  res.json(dashboard.snapshot({
     faultInjection: faultInjectionEnabled,
     faults: faultsActive()
       ? { errorRate: faults.errorRate, latencyMs: faults.latencyMs, until: new Date(faults.until).toISOString() }
       : null,
-    stats: {
-      requests: stats.requests,
-      errors: stats.errors,
-      errorRatePercent: stats.requests ? Math.round((stats.errors / stats.requests) * 1000) / 10 : 0,
-      avgLatencyMs: stats.requests ? Math.round(stats.totalMs / stats.requests) : 0,
-    },
-  });
+  }));
 });
 
 // Health endpoint
@@ -192,4 +179,4 @@ if (require.main === module) {
 
 module.exports = app;
 module.exports.faults = faults;
-module.exports.stats = stats;
+module.exports.dashboard = dashboard;

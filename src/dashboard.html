@@ -3,158 +3,587 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>sample-microservice · dashboard</title>
+<title>sample-microservice · Live dashboard</title>
 <style>
-  :root { --bg:#0b1f3a; --panel:#12355b; --line:#1d4a78; --text:#eef4f7; --muted:#9fb3c8; --teal:#0fa3b1; --ok:#3ccf91; --bad:#ff6b6b; --warn:#ffc857; }
+  :root {
+    --bg: #070d1a; --bg2: #0b1426; --card: rgba(18, 31, 56, .72); --card-solid: #111d35;
+    --line: rgba(148, 178, 222, .12); --line2: rgba(148, 178, 222, .22);
+    --text: #e8eef8; --muted: #8a9bb8; --faint: #5d6e8c;
+    --teal: #2dd4bf; --blue: #60a5fa; --violet: #a78bfa; --amber: #fbbf24; --red: #f87171; --green: #34d399;
+    --radius: 18px;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
-  main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 48px; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:24px; }
-  h1 { font-size: 24px; margin:0; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 12px; font-weight:600; }
-  .env { padding:6px 14px; border-radius:999px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; font-size:13px; }
-  .env.dev { background:#2a6f97; } .env.staging { background:#b7791f; } .env.prod { background:#2e7d32; } .env.local { background:#555; }
-  .grid { display:grid; gap:16px; }
-  .g3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
-  .label { color:var(--muted); font-size:13px; }
-  .value { font-size:22px; font-weight:700; margin-top:4px; word-break: break-all; }
-  .big { font-size:40px; font-weight:800; margin-top:4px; font-variant-numeric: tabular-nums; }
-  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
-  section { margin-top:28px; }
-  button { font: inherit; font-weight:600; border:0; border-radius:10px; padding:10px 16px; cursor:pointer; color:#fff; background:var(--teal); }
-  button.danger { background:#c62828; } button.ghost { background:transparent; border:1px solid var(--line); }
-  button:disabled { opacity:.5; cursor:default; }
-  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  .pods { list-style:none; padding:0; margin:0; }
-  .pods li { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--line); font-family: ui-monospace, monospace; font-size:13px; }
-  .pods li.current { color:var(--teal); font-weight:700; }
-  #fault-state { margin-top:12px; font-size:14px; }
-  footer { margin-top:32px; color:var(--muted); font-size:12px; }
-  .hidden { display:none; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text); background: var(--bg); min-height: 100vh;
+    background-image:
+      radial-gradient(900px 500px at 10% -10%, rgba(45, 212, 191, .13), transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, rgba(167, 139, 250, .12), transparent 60%),
+      radial-gradient(700px 400px at 50% 110%, rgba(96, 165, 250, .08), transparent 60%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 28px 28px 56px; }
+  .mono { font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace; }
+  .muted { color: var(--muted); } .faint { color: var(--faint); }
+
+  /* Header */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--teal), var(--blue) 55%, var(--violet)); box-shadow: 0 8px 30px rgba(45, 212, 191, .25); }
+  .logo svg { width: 24px; height: 24px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  .sub { font-size: 13px; color: var(--muted); margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(148, 178, 222, .08); border: 1px solid var(--line); color: var(--text); }
+  .chip .k { color: var(--muted); font-weight: 500; }
+  .env { text-transform: uppercase; letter-spacing: .08em; }
+  .env.dev { background: rgba(96, 165, 250, .15); border-color: rgba(96, 165, 250, .4); color: #bfdbfe; }
+  .env.staging { background: rgba(251, 191, 36, .14); border-color: rgba(251, 191, 36, .4); color: #fde68a; }
+  .env.prod { background: rgba(52, 211, 153, .14); border-color: rgba(52, 211, 153, .4); color: #a7f3d0; }
+  .head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .health { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 13px;
+    letter-spacing: .04em; text-transform: uppercase; border: 1px solid; }
+  .health .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 0 currentColor; animation: pulse 2s infinite; }
+  .health.healthy { color: var(--green); border-color: rgba(52, 211, 153, .35); background: rgba(52, 211, 153, .08); }
+  .health.degraded { color: var(--amber); border-color: rgba(251, 191, 36, .4); background: rgba(251, 191, 36, .08); }
+  .health.critical { color: var(--red); border-color: rgba(248, 113, 113, .45); background: rgba(248, 113, 113, .1); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .btn { font: inherit; font-size: 13px; font-weight: 600; color: var(--text); background: rgba(148, 178, 222, .08); border: 1px solid var(--line2);
+    border-radius: 10px; padding: 8px 14px; cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover { background: rgba(148, 178, 222, .16); }
+  .btn.primary { background: linear-gradient(135deg, #14b8a6, #3b82f6); border-color: transparent; }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.danger { background: rgba(248, 113, 113, .14); border-color: rgba(248, 113, 113, .4); color: #fecaca; }
+  .btn.danger:hover { background: rgba(248, 113, 113, .24); }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  /* Grid */
+  .grid { display: grid; gap: 18px; }
+  .kpis { grid-template-columns: repeat(4, 1fr); }
+  .main { grid-template-columns: 2fr 1fr; margin-top: 18px; }
+  .row3 { grid-template-columns: 1.4fr 1fr; margin-top: 18px; }
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(2, 1fr); } .main, .row3 { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) { .kpis { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 10px 40px rgba(0, 0, 0, .25); min-width: 0; }
+  .card-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .card-t { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
+  .card-t .ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; }
+  .card-t .ico svg { width: 15px; height: 15px; }
+
+  /* KPI */
+  .kpi .val { font-size: 34px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .kpi .unit { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+  .kpi .foot { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; }
+  .kpi canvas { width: 100%; height: 46px; margin-top: 10px; display: block; }
+  .ok { color: var(--green); } .warn { color: var(--amber); } .bad { color: var(--red); }
+
+  /* Tabs + chart */
+  .tabs { display: inline-flex; background: rgba(148, 178, 222, .07); border: 1px solid var(--line); border-radius: 11px; padding: 3px; }
+  .tab { font: inherit; font-size: 12px; font-weight: 600; color: var(--muted); background: transparent; border: 0; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  .tab.on { background: rgba(148, 178, 222, .16); color: var(--text); }
+  .chart-box { position: relative; }
+  #chart { width: 100%; height: 280px; display: block; }
+  .tip { position: absolute; pointer-events: none; background: #0b1426; border: 1px solid var(--line2); border-radius: 10px; padding: 8px 10px;
+    font-size: 12px; white-space: nowrap; opacity: 0; transition: opacity .1s; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* SLO */
+  .gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gauge { text-align: center; }
+  .gauge svg { width: 100%; max-width: 150px; }
+  .gauge .g-val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gauge .g-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .budget { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .bar { height: 8px; border-radius: 99px; background: rgba(148, 178, 222, .12); overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 99px; min-width: 4px; }
+  .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; }
+  .kv b { font-variant-numeric: tabular-nums; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 600; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 0 8px 10px; }
+  td { padding: 9px 8px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.r, th.r { text-align: right; }
+  .m { display: inline-block; min-width: 46px; text-align: center; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+    background: rgba(96, 165, 250, .14); color: #bfdbfe; }
+  .s { display: inline-block; min-width: 40px; text-align: center; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+  .s2 { background: rgba(52, 211, 153, .14); color: #a7f3d0; } .s4 { background: rgba(251, 191, 36, .14); color: #fde68a; } .s5 { background: rgba(248, 113, 113, .16); color: #fecaca; }
+  .log-wrap { max-height: 360px; overflow: auto; }
+  .log-wrap thead th { position: sticky; top: 0; background: var(--card-solid); z-index: 1; }
+  tr.new td { animation: flash 1.2s ease; }
+  @keyframes flash { from { background: rgba(45, 212, 191, .14); } to { background: transparent; } }
+  .empty { color: var(--faint); font-size: 13px; padding: 18px 8px; text-align: center; }
+
+  /* Process */
+  .proc .item { margin-bottom: 14px; }
+  .proc .item:last-child { margin-bottom: 0; }
+  .proc .lbl { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+  .proc .lbl b { font-variant-numeric: tabular-nums; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .fact { background: rgba(148, 178, 222, .06); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .fact .k { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+  .fact .v { font-size: 14px; font-weight: 700; margin-top: 3px; word-break: break-all; }
+
+  /* Controls */
+  .ctl { margin-bottom: 18px; }
+  .ctl:last-child { margin-bottom: 0; }
+  .ctl-t { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }
+  .slider { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13px; }
+  .slider label { width: 110px; color: var(--muted); }
+  .slider output { width: 70px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; accent-color: var(--teal); }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .fault-state { margin-top: 10px; font-size: 13px; padding: 10px 12px; border-radius: 10px; background: rgba(148, 178, 222, .06); border: 1px solid var(--line); }
+  .fault-state.on { background: rgba(248, 113, 113, .1); border-color: rgba(248, 113, 113, .35); color: #fecaca; }
+  .pods { list-style: none; padding: 0; margin: 0; }
+  .pods li { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; font-size: 12px; border-top: 1px solid var(--line); }
+  .pods li:first-child { border-top: 0; }
+  .pods li.cur { color: var(--teal); font-weight: 700; }
+  footer { margin-top: 26px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--faint); }
+  footer a { color: var(--teal); text-decoration: none; }
+  .hidden { display: none !important; }
+  .offline { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #3b1d24; border: 1px solid rgba(248, 113, 113, .4);
+    color: #fecaca; padding: 10px 16px; border-radius: 12px; font-size: 13px; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); }
 </style>
 </head>
 <body>
-<main>
+<div class="wrap">
   <header>
-    <h1>sample-microservice</h1>
-    <span id="env" class="env local">…</span>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
+      <div>
+        <h1>sample-microservice</h1>
+        <div class="sub">
+          <span class="chip env" id="env">…</span>
+          <span class="chip"><span class="k">version</span><span id="version">…</span></span>
+          <span class="chip mono"><span class="k">commit</span><span id="commit">…</span></span>
+          <span class="chip mono"><span class="k">pod</span><span id="pod">…</span></span>
+          <span class="chip mono hidden" id="node-chip"><span class="k">node</span><span id="node"></span></span>
+        </div>
+      </div>
+    </div>
+    <div class="head-right">
+      <span class="health healthy" id="health"><span class="dot"></span><span id="health-t">Healthy</span></span>
+      <button class="btn" id="pause" title="Mettre en pause le rafraîchissement">⏸ Pause</button>
+    </div>
   </header>
 
-  <div class="grid g3">
-    <div class="card"><div class="label">Version</div><div class="value" id="version">…</div></div>
-    <div class="card"><div class="label">Commit</div><div class="value" id="commit">…</div></div>
-    <div class="card"><div class="label">Pod qui répond</div><div class="value" id="pod">…</div></div>
+  <div class="grid kpis">
+    <div class="card kpi">
+      <div class="card-t"><span class="ico" style="background:rgba(45,212,191,.14)"><svg viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8"/></svg></span>Débit · 1 min</div>
+      <div style="margin-top:12px"><span class="val" id="k-rps">0</span><span class="unit">req/s</span></div>
+      <canvas id="sp-rps"></canvas>
+      <div class="foot"><span>Total servi</span><b id="k-total">0</b></div>
+    </div>
+    <div class="card kpi">
+      <div class="card-t"><span class="ico" style="background:rgba(52,211,153,.14)"><svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></span>Disponibilité · 5 min</div>
+      <div style="margin-top:12px"><span class="val" id="k-avail">100</span><span class="unit">%</span></div>
+      <canvas id="sp-err"></canvas>
+      <div class="foot"><span>Erreurs 5xx (5 min)</span><b id="k-errs">0</b></div>
+    </div>
+    <div class="card kpi">
+      <div class="card-t"><span class="ico" style="background:rgba(167,139,250,.14)"><svg viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Latence p95 · 1 min</div>
+      <div style="margin-top:12px"><span class="val" id="k-p95">0</span><span class="unit">ms</span></div>
+      <canvas id="sp-lat"></canvas>
+      <div class="foot"><span>p50 / p99</span><b id="k-p50p99">0 / 0 ms</b></div>
+    </div>
+    <div class="card kpi">
+      <div class="card-t"><span class="ico" style="background:rgba(251,191,36,.14)"><svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>Burn rate · 5 min</div>
+      <div style="margin-top:12px"><span class="val" id="k-burn">0</span><span class="unit">×</span></div>
+      <div class="bar" style="margin-top:22px"><span id="burn-bar" style="width:0;background:var(--green)"></span></div>
+      <div class="foot" style="margin-top:14px"><span>Seuil d'alerte rapide</span><b>14,4×</b></div>
+    </div>
   </div>
 
-  <section>
-    <h2>Trafic servi par ce pod</h2>
-    <div class="grid g3">
-      <div class="card"><div class="label">Requêtes</div><div class="big" id="requests">0</div></div>
-      <div class="card"><div class="label">Taux d'erreur</div><div class="big" id="errors">0 %</div></div>
-      <div class="card"><div class="label">Latence moyenne</div><div class="big" id="latency">0 ms</div></div>
-    </div>
-    <div class="row" style="margin-top:16px">
-      <button id="traffic">Démarrer le trafic (5 req/s)</button>
-      <span class="label" id="traffic-state">Trafic arrêté</span>
-    </div>
-  </section>
-
-  <section id="faults" class="hidden">
-    <h2>Injection de pannes (dev uniquement)</h2>
+  <div class="grid main">
     <div class="card">
-      <div class="row">
-        <button class="danger" data-fault="/simulate/error?rate=0.5&amp;minutes=10">50 % d'erreurs · 10 min</button>
-        <button class="danger" data-fault="/simulate/latency?ms=800&amp;minutes=10">+800 ms · 10 min</button>
-        <button class="ghost" data-fault="/simulate/reset">Réinitialiser</button>
+      <div class="card-h">
+        <div class="card-t">Activité en direct · 2 dernières minutes</div>
+        <div class="tabs" id="tabs">
+          <button class="tab on" data-k="requests">Trafic</button>
+          <button class="tab" data-k="errors">Erreurs</button>
+          <button class="tab" data-k="p95">Latence p95</button>
+        </div>
       </div>
-      <div id="fault-state" class="label">Aucune panne active</div>
+      <div class="chart-box"><canvas id="chart"></canvas><div class="tip" id="tip"></div></div>
+      <div class="legend" id="legend"></div>
     </div>
-  </section>
 
-  <section>
-    <h2>Pods vus depuis l'ouverture de la page</h2>
-    <div class="card"><ul class="pods" id="pods"></ul></div>
-  </section>
+    <div class="card">
+      <div class="card-h"><div class="card-t">Objectifs de service (SLO) · 5 min</div></div>
+      <div class="gauges">
+        <div class="gauge"><svg viewBox="0 0 120 120" id="g-avail"></svg><div class="g-val" id="g-avail-v">100 %</div><div class="g-lbl">Disponibilité · cible 99,5 %</div></div>
+        <div class="gauge"><svg viewBox="0 0 120 120" id="g-lat"></svg><div class="g-val" id="g-lat-v">100 %</div><div class="g-lbl">Requêtes ≤ 300 ms · cible 95 %</div></div>
+      </div>
+      <div class="budget">
+        <div class="kv"><span class="muted">Budget d'erreur consommé</span><b id="budget-v">0 %</b></div>
+        <div class="bar"><span id="budget-bar" style="width:0;background:var(--green)"></span></div>
+        <div class="kv" style="margin-top:8px"><span class="muted">Requêtes (5 min)</span><b id="w5-req">0</b></div>
+        <div class="kv"><span class="muted">Latence moyenne depuis le démarrage</span><b id="avg-lat">0 ms</b></div>
+      </div>
+    </div>
+  </div>
 
-  <footer>Mise à jour toutes les 2 s · <span id="uptime"></span> · <a href="/metrics" style="color:var(--teal)">/metrics</a></footer>
-</main>
+  <div class="grid row3">
+    <div class="card">
+      <div class="card-h"><div class="card-t">Requêtes en direct</div><span class="faint" style="font-size:12px" id="log-count"></span></div>
+      <div class="log-wrap">
+        <table>
+          <thead><tr><th>Heure</th><th>Méthode</th><th>Route</th><th>Statut</th><th class="r">Durée</th><th>Request ID</th></tr></thead>
+          <tbody id="log"></tbody>
+        </table>
+        <div class="empty" id="log-empty">Aucune requête pour l'instant. Lancez le générateur de trafic →</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><div class="card-t">Panneau de contrôle</div></div>
+      <div class="ctl">
+        <div class="ctl-t">Générateur de trafic</div>
+        <div class="slider"><label for="rate">Débit</label><input type="range" id="rate" min="1" max="20" value="5"><output id="rate-o">5 req/s</output></div>
+        <div class="btns"><button class="btn primary" id="traffic">▶ Démarrer</button><span class="muted" style="font-size:13px;align-self:center" id="traffic-state">Arrêté</span></div>
+      </div>
+      <div class="ctl hidden" id="faults">
+        <div class="ctl-t">Injection de pannes · dev uniquement</div>
+        <div class="slider"><label for="err">Taux d'erreur</label><input type="range" id="err" min="5" max="100" step="5" value="50"><output id="err-o">50 %</output></div>
+        <div class="slider"><label for="lat">Latence ajoutée</label><input type="range" id="lat" min="100" max="3000" step="100" value="800"><output id="lat-o">800 ms</output></div>
+        <div class="slider"><label for="dur">Durée</label><input type="range" id="dur" min="1" max="30" value="10"><output id="dur-o">10 min</output></div>
+        <div class="btns">
+          <button class="btn danger" id="f-err">Injecter des erreurs</button>
+          <button class="btn danger" id="f-lat">Injecter de la latence</button>
+          <button class="btn" id="f-reset">Réinitialiser</button>
+        </div>
+        <div class="fault-state" id="fault-state">Aucune panne active</div>
+      </div>
+      <div class="ctl">
+        <div class="ctl-t">Pods vus depuis l'ouverture</div>
+        <ul class="pods mono" id="pods"></ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid row3">
+    <div class="card">
+      <div class="card-h"><div class="card-t">Routes</div></div>
+      <table>
+        <thead><tr><th>Méthode</th><th>Route</th><th class="r">Requêtes</th><th class="r">Erreurs</th><th class="r">Moy.</th><th class="r">Max</th></tr></thead>
+        <tbody id="routes"></tbody>
+      </table>
+      <div class="empty" id="routes-empty">Pas encore de trafic.</div>
+    </div>
+
+    <div class="card proc">
+      <div class="card-h"><div class="card-t">Processus Node.js</div></div>
+      <div class="item"><div class="lbl"><span class="muted">CPU</span><b id="p-cpu">0 %</b></div><div class="bar"><span id="p-cpu-b" style="width:0;background:var(--teal)"></span></div></div>
+      <div class="item"><div class="lbl"><span class="muted">Mémoire (RSS)</span><b id="p-rss">0 Mo</b></div><div class="bar"><span id="p-rss-b" style="width:0;background:var(--blue)"></span></div></div>
+      <div class="item"><div class="lbl"><span class="muted">Heap utilisé</span><b id="p-heap">0 / 0 Mo</b></div><div class="bar"><span id="p-heap-b" style="width:0;background:var(--violet)"></span></div></div>
+      <div class="facts">
+        <div class="fact"><div class="k">Event loop p99</div><div class="v" id="p-loop">0 ms</div></div>
+        <div class="fact"><div class="k">Uptime</div><div class="v" id="p-up">0 s</div></div>
+        <div class="fact"><div class="k">Runtime</div><div class="v" id="p-rt">…</div></div>
+        <div class="fact"><div class="k">Démarré à</div><div class="v" id="p-start">…</div></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Rafraîchi toutes les 2 s · <span id="last">—</span></span>
+    <span><a href="/metrics">/metrics</a> · <a href="/health">/health</a> · <a href="/dashboard/data">/dashboard/data</a></span>
+  </footer>
+</div>
+<div class="offline hidden" id="offline">Pod injoignable : nouvelle tentative…</div>
+
 <script>
+(() => {
   const $ = (id) => document.getElementById(id);
-  const seen = new Map();
-  let trafficTimer = null;
-  let sent = 0;
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const COLORS = { requests: css('--teal'), errors: css('--red'), p95: css('--violet') };
+  const LABELS = { requests: 'Requêtes / s', errors: 'Erreurs 5xx / s', p95: 'Latence p95 (ms)' };
+  const fmt = (n) => Number(n).toLocaleString('fr-FR');
+  const state = { data: null, metric: 'requests', paused: false, seenIds: new Set(), pods: new Map(), traffic: null, sent: 0, hover: null };
 
+  function setText(id, v) { const el = $(id); if (el.textContent !== String(v)) el.textContent = v; }
+  function cls(el, base, extra) { el.className = base + (extra ? ' ' + extra : ''); }
+  function tone(v, good, warn, higherIsBetter = true) {
+    if (higherIsBetter) return v >= good ? 'ok' : v >= warn ? 'warn' : 'bad';
+    return v <= good ? 'ok' : v <= warn ? 'warn' : 'bad';
+  }
+  function duration(s) {
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return d ? `${d} j ${h} h` : h ? `${h} h ${m} min` : m ? `${m} min ${s % 60} s` : `${s} s`;
+  }
+
+  // ---------- Canvas charts ----------
+  function setup(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return { ctx, w, h };
+  }
+  function hexA(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+  }
+  function niceMax(v) {
+    if (v <= 0) return 1;
+    const p = 10 ** Math.floor(Math.log10(v)), r = v / p;
+    return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * p;
+  }
+  function sparkline(canvas, values, color) {
+    const { ctx, w, h } = setup(canvas);
+    const max = Math.max(1, ...values);
+    const x = (i) => (i / (values.length - 1)) * w, y = (v) => h - 3 - (v / max) * (h - 8);
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, hexA(color, .35)); g.addColorStop(1, hexA(color, 0));
+    ctx.beginPath(); values.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); values.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+  }
+  function mainChart() {
+    const d = state.data; if (!d) return;
+    const canvas = $('chart');
+    const { ctx, w, h } = setup(canvas);
+    const pts = d.timeline, k = state.metric, color = COLORS[k];
+    const vals = pts.map((p) => p[k]);
+    const pad = { l: 44, r: 12, t: 12, b: 26 };
+    const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+    let max = niceMax(Math.max(...vals) * 1.15);
+    if (k === 'p95') max = niceMax(Math.max(max, d.slo.latencyThresholdMs * 1.2));
+    const x = (i) => pad.l + (i / (pts.length - 1)) * cw, y = (v) => pad.t + ch - (v / max) * ch;
+
+    ctx.font = '11px ui-monospace, Menlo, monospace'; ctx.fillStyle = css('--faint'); ctx.strokeStyle = 'rgba(148,178,222,.10)'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const v = (max / 4) * i, yy = Math.round(y(v)) + .5;
+      ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(w - pad.r, yy); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(max >= 10 ? Math.round(v) : v.toFixed(1), pad.l - 8, yy);
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    [0, 30, 60, 90, 119].forEach((i) => { ctx.textAlign = i === 0 ? 'left' : i === 119 ? 'right' : 'center'; ctx.fillText(i === 119 ? 'maintenant' : `-${120 - i}s`, x(i), h - pad.b + 8); });
+
+    if (k === 'p95') {
+      const yy = y(d.slo.latencyThresholdMs);
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = hexA(css('--amber'), .8);
+      ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(w - pad.r, yy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = css('--amber'); ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText('SLO 300 ms', pad.l + 6, yy - 4);
+    }
+
+    const g = ctx.createLinearGradient(0, pad.t, 0, pad.t + ch);
+    g.addColorStop(0, hexA(color, .32)); g.addColorStop(1, hexA(color, 0));
+    ctx.beginPath(); vals.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+    ctx.lineTo(x(vals.length - 1), pad.t + ch); ctx.lineTo(x(0), pad.t + ch); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); vals.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+    ctx.strokeStyle = color; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.shadowColor = hexA(color, .5); ctx.shadowBlur = 8; ctx.stroke(); ctx.shadowBlur = 0;
+
+    if (k === 'requests') {
+      const ev = pts.map((p) => p.errors);
+      if (ev.some((v) => v > 0)) {
+        ctx.beginPath(); ev.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+        ctx.strokeStyle = COLORS.errors; ctx.lineWidth = 1.6; ctx.stroke();
+      }
+    }
+
+    const tip = $('tip');
+    if (state.hover != null) {
+      const i = Math.max(0, Math.min(pts.length - 1, Math.round(((state.hover - pad.l) / cw) * (pts.length - 1))));
+      const xx = x(i);
+      ctx.strokeStyle = 'rgba(148,178,222,.35)'; ctx.beginPath(); ctx.moveTo(xx, pad.t); ctx.lineTo(xx, pad.t + ch); ctx.stroke();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xx, y(vals[i]), 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#0b1426'; ctx.lineWidth = 2; ctx.stroke();
+      const p = pts[i];
+      tip.replaceChildren();
+      const t = document.createElement('div'); t.className = 'faint'; t.textContent = new Date(p.t).toLocaleTimeString('fr-FR'); tip.append(t);
+      [['Requêtes', p.requests, COLORS.requests], ['Erreurs', p.errors, COLORS.errors], ['p95', p.p95 + ' ms', COLORS.p95]].forEach(([l, v, c]) => {
+        const r = document.createElement('div'); const dot = document.createElement('i');
+        dot.style.cssText = `display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${c}`;
+        const b = document.createElement('b'); b.textContent = v; r.append(dot, l + ' : ', b); tip.append(r);
+      });
+      tip.style.opacity = 1;
+      tip.style.left = Math.min(xx + 12, w - tip.offsetWidth - 4) + 'px';
+      tip.style.top = Math.max(0, y(vals[i]) - 30) + 'px';
+    } else tip.style.opacity = 0;
+
+    const legend = $('legend'); legend.replaceChildren();
+    const items = k === 'requests' ? [['Requêtes / s', COLORS.requests], ['Erreurs 5xx / s', COLORS.errors]] : [[LABELS[k], color]];
+    if (k === 'p95') items.push(['Seuil SLO', css('--amber')]);
+    items.forEach(([l, c]) => { const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = c; s.append(i, l); legend.append(s); });
+  }
+  function gauge(svg, value, target, color) {
+    const r = 48, c = 2 * Math.PI * r;
+    // Zoom on the useful range: 90-100 %
+    const shown = Math.max(0, Math.min(1, (value - 90) / 10));
+    const tgt = (target - 90) / 10;
+    const a = tgt * 0.75 * 2 * Math.PI + Math.PI * 0.75;
+    svg.innerHTML = `
+      <circle cx="60" cy="60" r="${r}" fill="none" stroke="rgba(148,178,222,.12)" stroke-width="10" stroke-linecap="round"
+        stroke-dasharray="${c * .75} ${c}" transform="rotate(135 60 60)"/>
+      <circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round"
+        stroke-dasharray="${c * .75 * shown} ${c}" transform="rotate(135 60 60)" style="transition:stroke-dasharray .6s ease;filter:drop-shadow(0 0 6px ${hexA(color, .5)})"/>
+      <line x1="${60 + 38 * Math.cos(a)}" y1="${60 + 38 * Math.sin(a)}" x2="${60 + 58 * Math.cos(a)}" y2="${60 + 58 * Math.sin(a)}" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="22" y="108" text-anchor="middle" fill="#5d6e8c" font-size="9" font-family="ui-monospace,monospace">90 %</text>
+      <text x="98" y="108" text-anchor="middle" fill="#5d6e8c" font-size="9" font-family="ui-monospace,monospace">100 %</text>`;
+  }
+
+  // ---------- Render ----------
   function render(d) {
-    const env = $('env');
-    env.textContent = d.environment;
-    env.className = 'env ' + (['dev', 'staging', 'prod'].includes(d.environment) ? d.environment : 'local');
-    $('version').textContent = d.version;
-    $('commit').textContent = d.commit;
-    $('pod').textContent = d.pod;
-    $('requests').textContent = d.stats.requests;
-    const err = $('errors');
-    err.textContent = d.stats.errorRatePercent + ' %';
-    err.className = 'big ' + (d.stats.errorRatePercent >= 5 ? 'bad' : d.stats.errorRatePercent > 0 ? 'warn' : 'ok');
-    const lat = $('latency');
-    lat.textContent = d.stats.avgLatencyMs + ' ms';
-    lat.className = 'big ' + (d.stats.avgLatencyMs > 300 ? 'bad' : 'ok');
-    $('uptime').textContent = 'pod démarré il y a ' + Math.floor(d.uptimeSeconds / 60) + ' min';
+    state.data = d;
+    const env = $('env'); setText('env', d.environment);
+    cls(env, 'chip env', ['dev', 'staging', 'prod'].includes(d.environment) ? d.environment : '');
+    setText('version', d.version); setText('commit', d.commit); setText('pod', d.pod);
+    $('node-chip').classList.toggle('hidden', !d.node); if (d.node) setText('node', d.node);
 
+    const hl = { healthy: 'Healthy', degraded: 'Dégradé', critical: 'Critique' };
+    cls($('health'), 'health', d.health); setText('health-t', hl[d.health] || d.health);
+
+    const w1 = d.window1m, w5 = d.window5m;
+    setText('k-rps', w1.rps.toFixed(1)); setText('k-total', fmt(d.totals.requests));
+    const av = $('k-avail'); setText('k-avail', w5.availability.toFixed(2)); cls(av, 'val', tone(w5.availability, 99.5, 95));
+    setText('k-errs', fmt(w5.errors));
+    const p95 = $('k-p95'); setText('k-p95', fmt(w1.p95)); cls(p95, 'val', tone(w1.p95, 200, 300, false));
+    setText('k-p50p99', `${fmt(w1.p50)} / ${fmt(w1.p99)} ms`);
+
+    const budget = 100 - d.slo.availabilityTarget;
+    const burn = w5.requests ? (100 - w5.availability) / budget : 0;
+    const bk = $('k-burn'); setText('k-burn', burn.toFixed(1)); cls(bk, 'val', burn >= 14.4 ? 'bad' : burn >= 1 ? 'warn' : 'ok');
+    const bb = $('burn-bar'); bb.style.width = Math.min(100, (burn / 14.4) * 100) + '%';
+    bb.style.background = burn >= 14.4 ? css('--red') : burn >= 1 ? css('--amber') : css('--green');
+
+    const last60 = d.timeline.slice(-60);
+    sparkline($('sp-rps'), last60.map((p) => p.requests), COLORS.requests);
+    sparkline($('sp-err'), last60.map((p) => p.errors), COLORS.errors);
+    sparkline($('sp-lat'), last60.map((p) => p.p95), COLORS.p95);
+    mainChart();
+
+    gauge($('g-avail'), w5.availability, d.slo.availabilityTarget, w5.availability >= d.slo.availabilityTarget ? css('--green') : css('--red'));
+    gauge($('g-lat'), w5.latencySli, d.slo.latencyTarget, w5.latencySli >= d.slo.latencyTarget ? css('--green') : css('--red'));
+    const ga = $('g-avail-v'); setText('g-avail-v', w5.availability.toFixed(2) + ' %'); cls(ga, 'g-val', tone(w5.availability, 99.5, 95));
+    const gl = $('g-lat-v'); setText('g-lat-v', w5.latencySli.toFixed(1) + ' %'); cls(gl, 'g-val', tone(w5.latencySli, 95, 90));
+    const used = Math.min(100, Math.round(burn * 100));
+    setText('budget-v', burn > 1 ? `${used} % · dépassé (${burn.toFixed(1)}×)` : `${used} %`);
+    const ub = $('budget-bar'); ub.style.width = used + '%'; ub.style.background = used >= 100 ? css('--red') : used >= 50 ? css('--amber') : css('--green');
+    setText('w5-req', fmt(w5.requests)); setText('avg-lat', fmt(d.totals.avgLatencyMs) + ' ms');
+
+    // Live log
+    const tbody = $('log');
+    const rows = d.recent.map((e) => {
+      const tr = document.createElement('tr');
+      if (!state.seenIds.has(e.requestId + e.t)) tr.className = 'new';
+      const cell = (txt, c) => { const td = document.createElement('td'); if (c) td.className = c; td.textContent = txt; return td; };
+      const tdM = document.createElement('td'); const m = document.createElement('span'); m.className = 'm'; m.textContent = e.method; tdM.append(m);
+      const tdS = document.createElement('td'); const s = document.createElement('span'); s.className = 's s' + String(e.status)[0]; s.textContent = e.status; tdS.append(s);
+      const tdD = cell(e.durationMs + ' ms', 'r'); if (e.durationMs > d.slo.latencyThresholdMs) tdD.style.color = css('--amber');
+      tr.append(cell(new Date(e.t).toLocaleTimeString('fr-FR'), 'faint mono'), tdM, cell(e.route, 'mono'), tdS, tdD, cell(String(e.requestId).slice(0, 8), 'faint mono'));
+      return tr;
+    });
+    state.seenIds = new Set(d.recent.map((e) => e.requestId + e.t));
+    tbody.replaceChildren(...rows);
+    $('log-empty').classList.toggle('hidden', rows.length > 0);
+    setText('log-count', rows.length ? `${rows.length} plus récentes` : '');
+
+    // Routes
+    const rb = $('routes');
+    rb.replaceChildren(...d.routes.map((r) => {
+      const tr = document.createElement('tr');
+      const td = (t, c) => { const x = document.createElement('td'); if (c) x.className = c; x.textContent = t; return x; };
+      const tdM = document.createElement('td'); const m = document.createElement('span'); m.className = 'm'; m.textContent = r.method; tdM.append(m);
+      const er = td(r.errorRate + ' %', 'r ' + (r.errorRate >= 5 ? 'bad' : r.errorRate > 0 ? 'warn' : ''));
+      tr.append(tdM, td(r.route, 'mono'), td(fmt(r.requests), 'r'), er, td(r.avgMs + ' ms', 'r'), td(r.maxMs + ' ms', 'r'));
+      return tr;
+    }));
+    $('routes-empty').classList.toggle('hidden', d.routes.length > 0);
+
+    // Process
+    const p = d.process;
+    setText('p-cpu', p.cpuPercent + ' %'); $('p-cpu-b').style.width = Math.min(100, p.cpuPercent) + '%';
+    setText('p-rss', p.rssMb + ' Mo'); $('p-rss-b').style.width = Math.min(100, (p.rssMb / 256) * 100) + '%';
+    setText('p-heap', `${p.heapUsedMb} / ${p.heapTotalMb} Mo`); $('p-heap-b').style.width = Math.min(100, (p.heapUsedMb / p.heapTotalMb) * 100) + '%';
+    setText('p-loop', p.eventLoopLagMs.p99Ms + ' ms'); setText('p-up', duration(p.uptimeSeconds));
+    setText('p-rt', 'Node ' + d.runtime); setText('p-start', new Date(d.startedAt).toLocaleTimeString('fr-FR'));
+
+    // Faults
     $('faults').classList.toggle('hidden', !d.faultInjection);
     const fs = $('fault-state');
     if (d.faults) {
       const parts = [];
       if (d.faults.errorRate) parts.push(Math.round(d.faults.errorRate * 100) + ' % d\'erreurs');
-      if (d.faults.latencyMs) parts.push('+' + d.faults.latencyMs + ' ms');
-      fs.textContent = 'Panne active : ' + parts.join(' et ') + ' jusqu\'à ' + new Date(d.faults.until).toLocaleTimeString();
-      fs.className = 'bad';
-    } else {
-      fs.textContent = 'Aucune panne active';
-      fs.className = 'label';
-    }
+      if (d.faults.latencyMs) parts.push('+' + d.faults.latencyMs + ' ms de latence');
+      fs.textContent = '⚠ Panne active : ' + parts.join(' et ') + ' jusqu\'à ' + new Date(d.faults.until).toLocaleTimeString('fr-FR');
+      fs.className = 'fault-state on';
+    } else { fs.textContent = 'Aucune panne active'; fs.className = 'fault-state'; }
 
-    seen.set(d.pod, (seen.get(d.pod) || 0) + 1);
-    const list = $('pods');
-    list.replaceChildren(...[...seen].map(([name, n]) => {
-      const li = document.createElement('li');
-      if (name === d.pod) li.className = 'current';
-      const a = document.createElement('span'); a.textContent = name;
-      const b = document.createElement('span'); b.textContent = n + ' réponses';
-      li.append(a, b);
-      return li;
+    // Pods
+    state.pods.set(d.pod, (state.pods.get(d.pod) || 0) + 1);
+    $('pods').replaceChildren(...[...state.pods].map(([name, n]) => {
+      const li = document.createElement('li'); if (name === d.pod) li.className = 'cur';
+      const a = document.createElement('span'); a.textContent = (name === d.pod ? '● ' : '○ ') + name;
+      const b = document.createElement('span'); b.className = 'faint'; b.textContent = n + ' réponses';
+      li.append(a, b); return li;
     }));
+    setText('last', 'dernière mise à jour ' + new Date().toLocaleTimeString('fr-FR'));
   }
 
   async function refresh() {
+    if (state.paused) return;
     try {
       const r = await fetch('/dashboard/data', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
       render(await r.json());
-    } catch (e) { /* pod restarting: retry on next tick */ }
+      $('offline').classList.add('hidden');
+    } catch (e) { $('offline').classList.remove('hidden'); }
   }
 
-  $('traffic').addEventListener('click', () => {
-    if (trafficTimer) {
-      clearInterval(trafficTimer); trafficTimer = null;
-      $('traffic').textContent = 'Démarrer le trafic (5 req/s)';
-      $('traffic-state').textContent = 'Trafic arrêté';
-      return;
-    }
-    trafficTimer = setInterval(() => {
-      fetch('/', { cache: 'no-store' }).catch(() => {});
-      sent += 1;
-      $('traffic-state').textContent = sent + ' requêtes envoyées';
-    }, 200);
-    $('traffic').textContent = 'Arrêter le trafic';
+  // ---------- Interactions ----------
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('.tab'); if (!b) return;
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === b));
+    state.metric = b.dataset.k; mainChart();
+  });
+  const chart = $('chart');
+  chart.addEventListener('mousemove', (e) => { state.hover = e.offsetX; mainChart(); });
+  chart.addEventListener('mouseleave', () => { state.hover = null; mainChart(); });
+  window.addEventListener('resize', () => state.data && render(state.data));
+
+  $('pause').addEventListener('click', () => {
+    state.paused = !state.paused;
+    $('pause').textContent = state.paused ? '▶ Reprendre' : '⏸ Pause';
+    if (!state.paused) refresh();
   });
 
-  document.querySelectorAll('[data-fault]').forEach((b) => b.addEventListener('click', async () => {
-    b.disabled = true;
-    try { await fetch(b.dataset.fault, { cache: 'no-store' }); } finally { b.disabled = false; refresh(); }
-  }));
+  const bindRange = (id, out, suffix) => { const i = $(id); const f = () => { $(out).textContent = i.value + suffix; }; i.addEventListener('input', f); f(); };
+  bindRange('rate', 'rate-o', ' req/s'); bindRange('err', 'err-o', ' %'); bindRange('lat', 'lat-o', ' ms'); bindRange('dur', 'dur-o', ' min');
+
+  function startTraffic() {
+    clearInterval(state.traffic);
+    state.traffic = setInterval(() => {
+      fetch('/', { cache: 'no-store' }).catch(() => {});
+      state.sent += 1; setText('traffic-state', fmt(state.sent) + ' requêtes envoyées');
+    }, 1000 / Number($('rate').value));
+  }
+  $('rate').addEventListener('change', () => { if (state.traffic) startTraffic(); });
+  $('traffic').addEventListener('click', () => {
+    if (state.traffic) { clearInterval(state.traffic); state.traffic = null; $('traffic').textContent = '▶ Démarrer'; setText('traffic-state', 'Arrêté'); return; }
+    startTraffic(); $('traffic').textContent = '■ Arrêter';
+  });
+
+  async function fault(btn, url) {
+    btn.disabled = true;
+    try { await fetch(url, { cache: 'no-store' }); } finally { btn.disabled = false; refresh(); }
+  }
+  $('f-err').addEventListener('click', (e) => fault(e.currentTarget, `/simulate/error?rate=${$('err').value / 100}&minutes=${$('dur').value}`));
+  $('f-lat').addEventListener('click', (e) => fault(e.currentTarget, `/simulate/latency?ms=${$('lat').value}&minutes=${$('dur').value}`));
+  $('f-reset').addEventListener('click', (e) => fault(e.currentTarget, '/simulate/reset'));
 
   refresh();
   setInterval(refresh, 2000);
+})();
 </script>
 </body>
 </html>
